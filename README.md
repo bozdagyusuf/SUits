@@ -11,7 +11,7 @@ Tek dosyalık statik site — sunucu, veritabanı, build adımı yok.
 
 ## Ne yapar
 
-- Sabancı kataloğundaki **472 dersin tamamı** (Fall 2026-2027) içinde arama, ders havuzu oluşturma
+- Sabancı kataloğundaki **534 dersin tamamı** (Fall 2026-2027) içinde arama, ders havuzu oluşturma
 - **Ön koşul** ve **kontenjan** bilgisi ders kartlarında görünür
 - **Bölüm seçimi** — 12 bölüm ve 22 giriş dönemi için müfredat yüklenir; dersler
   `Zorunlu / Core / Area / Üniversite / Free` olarak etiketlenir
@@ -39,7 +39,7 @@ Tek dosyalık statik site — sunucu, veritabanı, build adımı yok.
   elle kurduğun program çıkar. Ctrl+P ile yazdırmak isteyene sitenin kendi temiz
   çıktı sayfası da duruyor
 - **Hoca adları** ders kartlarında ve tablo ipuçlarında görünür
-- **Seviye filtresi** — 100 / 200 / 300 / 400 / 500+ ile 472 dersi hızla daraltırsın
+- **Seviye filtresi** — 100 / 200 / 300 / 400 / 500+ ile 534 dersi hızla daraltırsın
 - **Zaman tercihleri** — "10:40'tan önce ders olmasın", "17:30'dan sonra bitmesin",
   "Cuma boş kalsın" dersin; çözücü bunlara uyar
 - İstediğin gün **boş kalamıyorsa sessizce yok sayılmaz**: gün kırmızıya döner ve
@@ -240,13 +240,13 @@ alan adı sağlayıcında bir CNAME kaydı oluşturman yeterli.
 Sayfa açılır açılmaz **içine gömülü** kopyayla çalışmaya başlar — internet olmasa
 da açılır. Arka planda sırayla şunları dener, ilk sağlam yanıtı kullanır:
 
-1. **`data.json`** — sitenin yanındaki dosya (koyarsan öncelik onda)
-2. **[bannerweb-fetch](https://omerrifat.github.io/bannerweb-fetch/)** — Sabancı'nın
-   kendi BannerWeb sisteminden her gün otomatik çekilen veri. Ön koşul, kontenjan,
-   ECTS, kredi ve hoca bilgisini de taşır
-3. **[SUchedule](https://github.com/mustafacani/suchedule)** — yedek kaynak; dosya
-   adındaki sürüm numarasını GitHub API ile kendi bulur
-4. Hiçbiri olmazsa gömülü kopyada kalır
+1. **[suis-fetch](https://github.com/bozdagyusuf/suis-fetch)** — BannerWeb'den her
+   gün otomatik çekilen veri. Ön koşul, kontenjan, ECTS, kredi ve hoca bilgisini
+   de taşır
+2. **[bannerweb-fetch](https://omerrifat.github.io/bannerweb-fetch/)** — aynı biçimde
+   yayın yapan üst proje. suis-fetch 3 günden eskiyse (GitHub hareketsiz depoda
+   zamanlanmış işi kapatıyor) ya da yanıt vermiyorsa öne geçer
+3. Hiçbiri olmazsa gömülü kopyada kalır
 
 Başlıktaki rozet hangisinin kullanıldığını ve gömülü verinin tarihini gösterir;
 tıklayınca yeniden dener. Gelen veri "makul mü" diye kontrol edilir — bozuk
@@ -280,8 +280,7 @@ Desteklenen bölümler: BIO, CS, DSA, ECON, EE, IE, MAN, MAT, ME, PSIR, PSY, VAC
 ## Veriyi güncelleme
 
 Gömülü kopyayı tazelemek için `index.html` içindeki `const RAW=` satırını yeni
-veriyle değiştir. Ya da deponun köküne bir `data.json` koy — site onu gömülü
-kopyaya tercih eder, `index.html`'e hiç dokunmana gerek kalmaz.
+veriyle, `BUILD_ISO` sabitini de verinin tarihiyle değiştir.
 
 ## Sınırlar
 
