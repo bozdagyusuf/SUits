@@ -11,7 +11,7 @@ Tek dosyalık statik site — sunucu, veritabanı, build adımı yok.
 
 ## Ne yapar
 
-- Sabancı kataloğundaki **534 dersin tamamı** (Fall 2026-2027) içinde arama, ders havuzu oluşturma
+- Sabancı kataloğundaki **bütün dersler** (Spring 2026-2027: 520, Fall 2026-2027: 534) içinde arama, ders havuzu oluşturma
 - **Ön koşul** ve **kontenjan** bilgisi ders kartlarında görünür
 - **Bölüm seçimi** — 12 bölüm ve 22 giriş dönemi için müfredat yüklenir; dersler
   `Zorunlu / Core / Area / Üniversite / Free` olarak etiketlenir
@@ -39,7 +39,7 @@ Tek dosyalık statik site — sunucu, veritabanı, build adımı yok.
   elle kurduğun program çıkar. Ctrl+P ile yazdırmak isteyene sitenin kendi temiz
   çıktı sayfası da duruyor
 - **Hoca adları** ders kartlarında ve tablo ipuçlarında görünür
-- **Seviye filtresi** — 100 / 200 / 300 / 400 / 500+ ile 534 dersi hızla daraltırsın
+- **Seviye filtresi** — 100 / 200 / 300 / 400 / 500+ ile 500+ dersi hızla daraltırsın
 - **Zaman tercihleri** — "10:40'tan önce ders olmasın", "17:30'dan sonra bitmesin",
   "Cuma boş kalsın" dersin; çözücü bunlara uyar
 - İstediğin gün **boş kalamıyorsa sessizce yok sayılmaz**: gün kırmızıya döner ve
@@ -279,7 +279,7 @@ Desteklenen bölümler: BIO, CS, DSA, ECON, EE, IE, MAN, MAT, ME, PSIR, PSY, VAC
 
 ## Veriyi güncelleme
 
-Gömülü kopyayı tazelemek için `index.html` içindeki `const RAW=` satırını yeni
+Gömülü kopyayı tazelemek için `index.html` içindeki `const RAWS=` altındaki ilgili dönemi yeni
 veriyle, `BUILD_ISO` sabitini de verinin tarihiyle değiştir.
 
 ## Sınırlar
