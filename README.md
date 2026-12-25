@@ -55,10 +55,15 @@ Tek dosyalık statik site — sunucu, veritabanı, build adımı yok.
   en dar aralık önerilir
 - **Section değiştirme** — herhangi bir dersi A section'ından B'ye açılır menüden
   alırsın; sabitlediğin section korunur, geri kalanı yeniden çözülür
-- Seçtiğin dersler için **bütün section kombinasyonlarını** dener; önce çakışmayı,
-  sonra boş gün / ders arası boşluk / kampüste geçen süreyi optimize eder.
-  Arama çakışma bütçesini sıfırdan başlatıp artırır, yani çakışmasız bir dizilim
-  varsa yaprak sınırına takılmadan bulunur
+- Seçtiğin dersler için **bütün section kombinasyonlarını** tarar; önce çakışmayı,
+  sonra boş gün / ders arası boşluk / kampüste geçen süreyi optimize eder. Aynı
+  saatteki section'lar tek demet sayılır (MATH 102'nin 84 seçeneği yalnız 9 farklı
+  saat düzeni) ve eldekinden iyisi çıkamayacak dallar kesilir; süre sınırına
+  takılmadıysa **"önerilen" gerçekten en iyisidir**. Eskiden bulunan ilk 300 dizilim
+  sıralanıyordu, daha iyisi 301. sıradaysa görünmüyordu
+- **Alternatifler farklı saatler** gösterir: önce saat düzeni değişen seçenekler,
+  yer kalırsa aynı saatte başka hocalı / derslikli section'lar. Aynı saatteki
+  section'lardan kontenjanı dolmamış olan önerilir
 - **Saati girilmemiş (TBA) section'lar** programa sokulmaz: aynı türde saati belli
   section varsa TBA olan elenir. Yoksa çözücü hiçbir saati doldurmadıkları için
   onları tercih ediyor, program olduğundan az saatli görünüyordu
@@ -77,9 +82,10 @@ Tek dosyalık statik site — sunucu, veritabanı, build adımı yok.
 - **Sıralama kuralı** — otomatik seçim şu sırayla karar verir: (1) kesin derslerin
   hepsi, (2) en çok ders, (3) eşit ders sayısında en çok "olsa iyi" dersi, (4) en
   yüksek kredi, (5) program kalitesi (boş gün, ders arası boşluk, kampüste geçen
-  süre). Yani "olsa iyi" hiçbir zaman ders sayısından feragat ettirmez; bunu isteyen
-  dersi kesin işaretler. Gerçek veriyle doğrulanmış örnek: ACC 301 hem ARA 510 hem
-  BIO 635 ile çakışıyor. "Olsa iyi" iken program 4 derste kalır ve ACC 301 girmez;
+  süre). Beşinci madde ders seçimine de uygulanır: ders sayısı ve kredisi eşit
+  kümelerden en derli toplu programı veren alınır, ilk bulunan değil. Yani "olsa iyi"
+  hiçbir zaman ders sayısından feragat ettirmez; bunu isteyen dersi kesin işaretler.
+  Gerçek veriyle doğrulanmış örnek: ACC 301 hem ARA 510 hem BIO 635 ile çakışıyor. "Olsa iyi" iken program 4 derste kalır ve ACC 301 girmez;
   "kesin" iken ACC 301 girer ve program 3 derse iner
 - **Çakışmanın çözüm yolları** — çakışmasız bir program kurulamıyorsa SUits yalnız
   "bir kısıtı gevşet" demiyor: olası tek hamleleri (bir dersi belki yapmak, bir
@@ -140,12 +146,13 @@ Tek dosyalık statik site — sunucu, veritabanı, build adımı yok.
   krediyi hedefler; aralığa oturan çakışmasız kombinasyon yoksa bunu söyler
 - Otomatik seçim, hangi derslerin alınacağını ve her dersin hangi section'ını
   kullanacağını **tek aramada birlikte** çözer ve yalnızca çakışmasız dizilim üretir.
-  Hedef ders sayısı yüksekten başlayıp iner, her hedefin kendi süre dilimi vardır;
-  8-10 derslik havuzlarda eski sürüm süreyi tek hedefte tüketip olduğundan küçük bir
-  program öneriyordu
-- Saat ve boş gün tercihi varsa önce tercihlere birebir uyan bir plan aranır; aynı
-  ders sayısına ulaşabiliyorsa o kazanır. Ulaşamıyorsa ders sayısı tercihin önüne
-  geçer ve fark uyarı olarak yazılır
+  Hedef ders sayısı yüksekten başlayıp iner, her hedefin kendi süre dilimi vardır
+- **Aynı havuz, aynı sonuç** — otomatik kurulum yalnız havuza ve ayarlara bakar, o an
+  tikli olan derslere değil; düğmeye ikinci kez basmak programı değiştirmez
+- Saat ve boş gün tercihi varsa her ders sayısında önce tercihlere birebir uyan plan
+  aranır, olmazsa boş günlerden tıklama sırasına göre en az vazgeçilen denenir. Boş gün
+  isteği ders sayısını düşürmez; saat aralığı düşürüyorsa "tercihlerinle en fazla 4 ders
+  sığıyor, kaldırırsan 5 ders mümkün" diye yazılır
 - Bir program önerildiğinde havuzdan **hangi derslerin neden dışarıda kaldığı** yazılır
 - Havuzdan ders çıkarmak tek tık: satırdaki × , aramada eklenmiş dersin üstüne
   tıklama, ya da başlıktaki **Temizle** ile hepsi birden

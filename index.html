@@ -1590,6 +1590,7 @@ const STR = {
     autoNone:"Havuzda çakışmasız hiçbir ikili bile yok — havuza başka dersler ekle.",
     autoQuota:"Kotaları sağlayan çakışmasız bir kombinasyon yok — kotaları düşür ya da havuza o kategoriden ders ekle.",
     autoShort:(m,n)=>`${m} ders birlikte çakışmasız alınamıyor — bu havuzda en fazla ${n} ders mümkün, en iyisi yüklendi.`,
+    autoPrefCost:(n,m)=>`Saat ve boş gün tercihlerinle en fazla ${n} ders sığıyor, tercihleri kaldırırsan ${m} ders mümkün.`,
     autoCapped:" (Havuz büyük olduğu için arama kısaltıldı.)",
     chipEmb:d=>`gömülü veri · ${d}`, chipLoading:"veri aranıyor…",
     chipTitle:"Veri kaynağı — tıklayınca yeniden dener",
@@ -1831,6 +1832,7 @@ const STR = {
     autoNone:"Not even two courses in your pool fit together — add more courses.",
     autoQuota:"No conflict-free combination meets your quotas — lower them or add courses from that category.",
     autoShort:(m,n)=>`${m} courses cannot fit without overlap — at most ${n} are possible in this pool, and the best one is loaded.`,
+    autoPrefCost:(n,m)=>`At most ${n} courses fit your time and day-off preferences; without them ${m} are possible.`,
     autoCapped:" (The pool is large, so the search was cut short.)",
     chipEmb:d=>`built-in data · ${d}`, chipLoading:"looking for data…",
     chipTitle:"Data source — click to retry",
@@ -2103,151 +2105,160 @@ function score(mask){
   // "boş gün" hafta içi üzerinden sayılır; cumartesi dersi varsa ayrıca görünür zaten
   return {days, span, gaps, early, free: 5 - weekdays};
 }
-const cmpM = (a,b) => a.days-b.days || a.gaps-b.gaps || a.span-b.span || a.early-b.early;
+/* ================= çözücü çekirdeği =================
+   Section dizen, ders seçen ve "yerleşiyor mu" diye soran bütün aramalar bu
+   çekirdeği kullanıyor. Eski sürümde üç sorun vardı:
+   1) Çözücü bulduğu İLK 300 dizilimi sıralayıp en iyisini "önerilen" diye
+      gösteriyordu; daha iyisi 301. sıradaysa hiç görülmüyordu.
+   2) Aynı saatteki section'lar (MATH 102'nin 84 seçeneği yalnız 9 farklı saat
+      düzeni) ayrı ayrı deneniyor, bütçe tekrarlara gidiyordu.
+   3) Ders seçimi, ders sayısı ve kredi eşitse ilk bulduğu ders kümesinde
+      duruyordu; hangisinin daha derli toplu olduğuna bakmıyordu.
+   Yenisi aynı saatlileri tek demette topluyor, her adımda en az seçeneği kalan
+   dersle ilerliyor ve "buradan elimdekinden iyisi çıkmaz" dediği dalı kesiyor.
+   Bütçe dolmadıysa sonuç ispatlı olarak en iyisidir. */
 
-const LEAF_CAP  = 120000;
-const NODE_CAP  = 3000000;      /* tek geçişte gezilecek düğüm sınırı */
-const MAX_CONF  = 24;   /* çakışma bütçesinde en fazla bu kadar yukarı çıkılır */
-const SOLVE_BUDGET_MS = 4000;   /* tüm bütçe turları için üst süre sınırı */
+/* Hafta 4 tam sayıda tutuluyor: her birinde iki gün, gün başına NSLOT bit.
+   DAYT[gün] tek bakışta gün sayısı (<<16), kampüste geçen süre (<<4) ve
+   08:40 dersini verir; sekiz gün toplanınca haftanın özeti çıkar. */
+const DAYM = (1 << NSLOT) - 1;
+const DAYH = new Uint8Array(1 << NSLOT);       // günün dolu saati
+const DAYT = new Int32Array(1 << NSLOT);
+for (let m = 1; m <= DAYM; m++){
+  const lo = 31 - Math.clz32(m & -m), hi = 31 - Math.clz32(m);
+  DAYH[m] = DAYH[m >> 1] + (m & 1);
+  DAYT[m] = (1 << 16) | ((hi - lo + 1) << 4) | (m & 1);
+}
+const wkHours = (a,b,c,d) =>
+  DAYH[a & DAYM] + DAYH[a >>> NSLOT] + DAYH[b & DAYM] + DAYH[b >>> NSLOT] +
+  DAYH[c & DAYM] + DAYH[c >>> NSLOT] + DAYH[d & DAYM] + DAYH[d >>> NSLOT];
+/* Program kalitesi tek sayıda: gün, boşluk, süre, 08:40 — küçük olan iyi,
+   sırası cmpM ile aynı. hours gerçek dolu saatse sonuç kesin; programın
+   ulaşabileceği en çok saatse sonuç bir ALT SINIR olur (dersler eklendikçe
+   gün ve süre yalnız büyüyebilir), dalları kesmek için bu kullanılıyor. */
+function wkKey(a, b, c, d, hours){
+  const t = DAYT[a & DAYM] + DAYT[a >>> NSLOT] + DAYT[b & DAYM] + DAYT[b >>> NSLOT] +
+            DAYT[c & DAYM] + DAYT[c >>> NSLOT] + DAYT[d & DAYM] + DAYT[d >>> NSLOT];
+  const span = (t >> 4) & 4095, gaps = span > hours ? span - hours : 0;
+  return (((t >> 16) * 100 + gaps) * 100 + span) * 10 + (t & 15);
+}
+const CONF_W = 1e7;                            // bir saat çakışma her kaliteden ağır
 
-/* Tek geçiş: yalnızca çakışması <= maxConf olan dizilimleri arar.
-   Bütçe baştan belli olduğu için budama ilk daldan itibaren çalışır;
-   maxConf=0 geçişi herhangi bir çakışmada anında geri döner.
+const optFull = o => o.picks.reduce((n,{sec}) =>
+  n + (sec.seats && sec.seats.cap > 0 && sec.seats.act >= sec.seats.cap ? 1 : 0), 0);
+/* Seçenekleri saat düzenine göre demetler. Demetin başında kontenjanı dolu
+   section'ı en az olan durur: saati aynıysa yer olan önerilsin. */
+const _bund = new WeakMap();
+function bundlesOf(opts){
+  let r = _bund.get(opts);
+  if (r) return r;
+  const m = new Map();
+  for (const o of opts){
+    const w = [0,0,0,0];
+    for (const k of o.mask){
+      const d = Math.floor(k/NSLOT);
+      if (d >= 0 && d < 8) w[d >> 1] |= 1 << ((d & 1)*NSLOT + k%NSLOT);
+    }
+    const key = w.join();
+    if (!m.has(key)) m.set(key, {a:w[0], b:w[1], c:w[2], d:w[3], h:wkHours(...w), opts:[]});
+    m.get(key).opts.push(o);
+  }
+  r = [...m.values()];
+  for (const b of r) if (b.opts.length > 1) b.opts.sort((x,y) => optFull(x) - optFull(y));
+  _bund.set(opts, r);
+  return r;
+}
+const maxHours = bundles => bundles.reduce((h,b) => Math.max(h, b.h), 0);
+/* lb'ye göre artan sırada dolaşmak için sıra listesi */
+const byBound = lbs => lbs.map((_,i) => i).sort((x,y) => lbs[x] - lbs[y]);
 
-   Sınır YAPRAK değil DÜĞÜM sayısına konur. Yalnız yaprak saymak, budamanın
-   her dalı yaprağa varmadan kestiği durumlarda hiç devreye girmiyordu: 8 ağır
-   ders + dar saat aralığında çakışmasız dizilim yok, dolayısıyla yaprak da yok,
-   sayaç artmıyor ve arama pratikte hiç bitmiyordu. Süre sınırı da geçişler
-   ARASINDA değil, aramanın içinde denetleniyor. */
-function solvePass(oc, lists, maxConf, deadline){
-  const count = new Map();
-  let conf = 0, leaves = 0, nodes = 0, capped = false;
-  const results = [];
-  const walk = (i, picks) => {
-    if (capped || conf > maxConf) return;
-    if (++nodes > NODE_CAP){ capped = true; return; }
-    if ((nodes & 8191) === 0 && Date.now() > deadline){ capped = true; return; }
-    if (i === lists.length){
-      if (++leaves > LEAF_CAP){ capped = true; return; }
-      if (results.length < 300){
-        const mask = new Set(), conflicts = new Set();
-        for (const [k,n] of count){ mask.add(k); if (n>1) conflicts.add(k); }
-        results.push({codes:oc.slice(), picks:picks.slice(), mask, conflicts, c:conf, m:score(mask)});
-      }
+/* Her dersten bir demet: en iyi K dizilim, iyiden kötüye. clash=false yalnız
+   çakışmasızları arar; clash=true çakışan saati en az olanı bulur.
+   first=true ilk dizilimde durur ("yerleşiyor mu" sorusu). */
+function bestSections(lists, {K = 1, clash = false, first = false, endAt = Infinity, maxNodes = 4000000} = {}){
+  const top = [], pick = new Array(lists.length);
+  const hTot = lists.reduce((s,l) => s + maxHours(l), 0);
+  let nodes = 0, capped = false, done = false, worst = Infinity;
+  const walk = (rem, a,b,c,d, xa,xb,xc,xd) => {
+    if (++nodes > maxNodes || ((nodes & 511) === 0 && Date.now() > endAt)){ capped = done = true; return; }
+    if (!rem.length){
+      const key = wkHours(xa,xb,xc,xd)*CONF_W + wkKey(a,b,c,d, wkHours(a,b,c,d));
+      if (key >= worst) return;
+      let at = top.length;
+      while (at > 0 && top[at-1].key > key) at--;
+      top.splice(at, 0, {key, pick:pick.slice()});
+      if (top.length > K) top.pop();
+      if (top.length === K) worst = top[K-1].key;
+      if (first) done = true;
       return;
     }
-    for (const opt of lists[i]){
-      /* çakışmasız turda (maxConf=0) çakışan seçeneği hiç açma: sayaçlara
-         dokunmadan ve düğüm harcamadan geç. Bu tur en sık çalışan tur. */
-      if (maxConf === 0){
-        let bad = false;
-        for (const k of opt.mask) if (count.has(k)){ bad = true; break; }
-        if (bad) continue;
+    const next = [];
+    let sel = null;
+    for (const r of rem){
+      const cand = [], lbs = [];
+      let lb = Infinity;
+      for (const m of r.cand){
+        const ia = a & m.a, ib = b & m.b, ic = c & m.c, id = d & m.d;
+        const hit = ia | ib | ic | id;
+        if (hit && !clash) continue;
+        let v = wkKey(a|m.a, b|m.b, c|m.c, d|m.d, hTot);
+        if (clash) v += wkHours(xa|ia, xb|ib, xc|ic, xd|id)*CONF_W;
+        if (v >= worst) continue;                  // bu seçenekle eldekiler geçilemez
+        cand.push(m); lbs.push(v);
+        if (v < lb) lb = v;
       }
-      for (const k of opt.mask){
-        const n = (count.get(k)||0) + 1;
-        count.set(k, n);
-        if (n === 2) conf++;
-      }
-      picks.push(opt);
-      walk(i+1, picks);
-      picks.pop();
-      for (const k of opt.mask){
-        const n = count.get(k) - 1;
-        if (n === 1) conf--;
-        if (n) count.set(k, n); else count.delete(k);
-      }
-      if (capped) return;
+      if (!cand.length) return;
+      const e = {i:r.i, cand, lbs, lb};
+      next.push(e);
+      if (!sel || (clash ? (lb > sel.lb || (lb === sel.lb && cand.length < sel.cand.length))
+                         : (cand.length < sel.cand.length || (cand.length === sel.cand.length && lb > sel.lb)))) sel = e;
+    }
+    const rest = next.filter(e => e !== sel);
+    for (const j of byBound(sel.lbs)){
+      if (sel.lbs[j] >= worst) break;
+      const m = sel.cand[j];
+      pick[sel.i] = m;
+      walk(rest, a|m.a, b|m.b, c|m.c, d|m.d, xa|(a&m.a), xb|(b&m.b), xc|(c&m.c), xd|(d&m.d));
+      if (done) return;
     }
   };
-  walk(0, []);
-  return {results, capped};
+  if (lists.every(l => l.length)) walk(lists.map((cand,i) => ({i, cand})), 0,0,0,0, 0,0,0,0);
+  return {top, capped, nodes};
 }
 
+const cmpM = (a,b) => a.days-b.days || a.gaps-b.gaps || a.span-b.span || a.early-b.early;
+const ALT_N = 8;                /* ekranda en fazla bu kadar alternatif */
+const SOLVE_BUDGET_MS = 2500;   /* çakışmasız ve çakışmalı turların her biri için */
+
+/* Seçilen section'lardan ekranın kullandığı çözüm nesnesi */
+function solutionOf(codes, picks){
+  const mask = new Set(), conflicts = new Set();
+  for (const o of picks) for (const k of o.mask) (mask.has(k) ? conflicts : mask).add(k);
+  return {codes:codes.slice(), picks, mask, conflicts, c:conflicts.size, m:score(mask)};
+}
 function solve(codes){
   if (!codes.length) return null;
-  // az seçenekli dersi öne al: budama daha erken devreye girer
-  const order = codes.map((c,i)=>i).sort((x,y)=>allowedOpts(codes[x]).length - allowedOpts(codes[y]).length);
-  const oc = order.map(i => codes[i]);
-  const lists = oc.map(allowedOpts);
+  const oc = codes.slice().sort((x,y) => allowedOpts(x).length - allowedOpts(y).length);
+  const lists = oc.map(c => bundlesOf(allowedOpts(c)));
   if (lists.some(l => !l.length)) return null;
-
-  /* çakışma bütçesini 0'dan başlatıp artır: çakışmasız bir dizilim varsa
-     yaprak sınırına takılmadan önce mutlaka bulunur */
-  let results = [], capped = false;
-  const deadline = Date.now() + SOLVE_BUDGET_MS;
-  for (let maxConf = 0; maxConf <= MAX_CONF; maxConf++){
-    if (maxConf && Date.now() > deadline){ capped = true; break; }
-    const pass = solvePass(oc, lists, maxConf, deadline);
-    if (pass.results.length){
-      results = pass.results;
-      /* bu seviyede sonuç bulundu; arama yalnız bu seviyede kısaldıysa
-         "daha iyisi olabilir" uyarısı gerekmez, daha azı zaten elenmişti */
-      capped = capped && maxConf > 0;
-      break;
-    }
-    if (pass.capped) capped = true;   // bu seviye taranamadı, atlanmış olabilir
+  /* önce yalnız çakışmasızlar; hiç yoksa çakışan saati en az olan */
+  let r = bestSections(lists, {K:ALT_N, endAt:Date.now() + SOLVE_BUDGET_MS}), capped = false;
+  if (!r.top.length){
+    capped = r.capped;
+    r = bestSections(lists, {K:ALT_N, clash:true, endAt:Date.now() + SOLVE_BUDGET_MS});
+    capped = capped || r.capped;
   }
-  /* hiçbir bütçe turu sonuç veremediyse (süre/yaprak sınırı) sınırsız bütçeyle
-     tek tur: kullanıcı boş ekran yerine en azından bir dizilim görür */
-  if (!results.length){
-    /* maxConf=Infinity: budama yok, her dal yaprağa varır, hızla döner */
-    results = solvePass(oc, lists, Infinity, Date.now() + SOLVE_BUDGET_MS).results;
-    capped = true;
-  }
-  if (!results.length) return null;
-
-  results.sort((a,b) => a.c - b.c || cmpM(a.m, b.m));
-  const out = [], seen = new Set();
-  for (const r of results){
-    const key = r.picks.map(p => p.picks.map(x => x.sec.crn).join("")).join("|");
-    if (seen.has(key)) continue;
-    seen.add(key); out.push(r);
-    if (out.length >= 8) break;
-  }
+  if (!r.top.length) return null;
+  const out = r.top.map(t => solutionOf(oc, t.pick.map(b => b.opts[0])));
+  /* Yer kaldıysa aynı saatteki başka section'larla doldur: saat değişmez ama
+     hoca, derslik ya da kontenjan değişir. */
+  for (const t of r.top) t.pick.forEach((b,i) => b.opts.slice(1).forEach(o => {
+    if (out.length < ALT_N) out.push(solutionOf(oc, t.pick.map((x,j) => j === i ? o : x.opts[0])));
+  }));
+  /* aynı saatli seçenekler kaynağının yanında dursun (sıralama kararlı) */
+  out.sort((x,y) => x.c - y.c || cmpM(x.m, y.m));
   out.capped = capped;
   return out;
-}
-
-/* sadece tam çakışmasız atamalar — hızlı, otomatik öneri için.
-   Çok section'lı derslerde çakışmasız dizilim sayısı milyonlara çıkabildiği
-   için yaprak ve süre bütçesi var: bütçe dolunca o ana kadarki en iyi
-   dizilim döner, arama asla kilitlenmez. */
-const CF_LEAF_CAP = 40000;
-const CF_NODE_CAP = 1500000;     // düğüm sınırı: budama yaprağa hiç varmasa da arama biter
-let CF_DEADLINE = Infinity;      // autoSuggest bunu her çağrıda kurar
-function solveCF(codes){
-  const order = codes.map((c,i)=>i).sort((x,y)=>allowedOpts(codes[x]).length - allowedOpts(codes[y]).length);
-  const oc = order.map(i => codes[i]);
-  const lists = oc.map(allowedOpts);
-  if (lists.some(l => !l.length)) return null;
-  const mask = new Set();
-  let best = null, leaves = 0, nodes = 0, stop = false;
-  const walk = (i, picks) => {
-    if (stop) return;
-    /* sınır düğüm sayısında: çakışma budaması her dalı yaprağa varmadan
-       keserse yaprak sayacı hiç artmıyor ve arama bitmiyordu */
-    if (++nodes > CF_NODE_CAP){ stop = true; return; }
-    if ((nodes & 8191) === 0 && Date.now() > CF_DEADLINE){ stop = true; return; }
-    if (i === lists.length){
-      if (++leaves > CF_LEAF_CAP){ stop = true; return; }
-      const m = score(mask);
-      if (!best || cmpM(m, best.m) < 0)
-        best = {codes:oc.slice(), picks:picks.slice(), mask:new Set(mask), conflicts:new Set(), c:0, m};
-      return;
-    }
-    for (const opt of lists[i]){
-      let ok = true;
-      for (const k of opt.mask) if (mask.has(k)){ ok = false; break; }
-      if (!ok) continue;
-      for (const k of opt.mask) mask.add(k);
-      picks.push(opt); walk(i+1, picks); picks.pop();
-      for (const k of opt.mask) mask.delete(k);
-      if (stop) return;
-    }
-  };
-  walk(0, []);
-  return best;
 }
 
 
@@ -2365,30 +2376,13 @@ function windowFits(code, offDays){
 }
 
 const CF_FAIL_BUDGET = 300000, CF_ALT_BUDGET = 40000;
-/* İlk çakışmasız atamayı bulunca durur — tam çözümden çok daha ucuz.
+/* Çakışmasız bir yerleşim var mı — ilkini bulunca durur.
    true = yerleşir, false = yerleşmez, null = bütçe doldu, bilinmiyor.
    "Bilinmiyor"u yanlış uyarı basmaktansa sessiz kalmak için ayırıyoruz. */
 function existsCF(lists, budget, stat){
-  const order = lists.map((l,i)=>i).sort((a,b)=>lists[a].length-lists[b].length).map(i=>lists[i]);
-  const mask = new Set();
-  let found = false, steps = 0, spent = false;
-  const walk = i => {
-    if (found || spent) return;
-    if (++steps > budget){ spent = true; return; }
-    if (i === order.length){ found = true; return; }
-    for (const opt of order[i]){
-      let ok = true;
-      for (const k of opt.mask) if (mask.has(k)){ ok = false; break; }
-      if (!ok) continue;
-      for (const k of opt.mask) mask.add(k);
-      walk(i+1);
-      for (const k of opt.mask) mask.delete(k);
-      if (found || spent) return;
-    }
-  };
-  walk(0);
-  if (stat) stat.steps = steps;               // tanı için: gerçekten harcanan adım
-  return found ? true : (spent ? null : false);
+  const r = bestSections(lists.map(bundlesOf), {first:true, maxNodes:budget});
+  if (stat) stat.steps = r.nodes;             // tanı için: gerçekten harcanan adım
+  return r.top.length ? true : (r.capped ? null : false);
 }
 
 /* ================= çakışma tanısı: "ne yaparsam düzelir" =================
@@ -4866,153 +4860,182 @@ function renderPlans(){
 }
 
 /* ================= otomatik öneri =================
-   Eski sürüm önce C(havuz, n) alt kümelerini sayıyor, her biri için ayrı bir
-   çakışmasız arama çalıştırıyordu. 8-10 derslik havuzda bu, seviye başına
-   ayrılan süreyi doldurup "kısaltıldı" diyerek olduğundan küçük bir program
-   öneriyordu.
+   Hangi derslerin alınacağı ve her dersin hangi section'ı kullanacağı tek
+   aramada birlikte seçiliyor; arama yalnızca çakışmasız dizilim üretiyor.
+   Hedef ders sayısı yüksekten başlayıp iner, tutan ilk hedef kazanır: ders
+   sayısı her zaman öncelikli. Hedefin içinde sıralama "olsa iyi" sayısı →
+   kredi → program kalitesi (gün, boşluk, süre).
 
-   Yenisi tek bir aramada hem hangi derslerin alınacağını hem de her dersin
-   hangi section'ını kullanacağını birlikte seçiyor. Arama YALNIZCA çakışmasız
-   dizilimler üretiyor: sitenin birinci amacı çakışmasız program, ders sayısı
-   ve kredi ondan sonra geliyor. Her adımda ders ya uyan bir section'la alınır
-   ya da (kesin değilse) atlanır; "kalanların hepsini alsam bile eldekini
-   geçemem" olan dallar budanır. */
-const PLAN_BUDGET_MS = 6000;    // tüm arama için üst süre
+   Sonuç yalnız havuza ve ayarlara bağlı, o an tikli olan derslere değil:
+   düğmeye ikinci kez basmak programı değiştirmez. */
+const PLAN_BUDGET_MS = 5000;    // tüm arama için üst süre
 const PLAN_TARGET_MS = 1400;    // tek bir ders sayısı hedefine ayrılan süre
-const PLAN_POLISH_MS = 400;     // hedef tutunca krediyi iyileştirmek için ek süre
-const PLAN_NODE_CAP  = 6000000;
+const PLAN_POLISH_MS = 700;     // hedef tutunca daha iyisini aramak için ek süre
 
-/* Belirli bir ders sayısını (target) tam olarak tutturan, çakışmasız bir seçim ara.
-   Hedefin sabit olması budamayı çok güçlendiriyor: "kalanların hepsini alsam bile
-   hedefe ulaşamam" olan dallar anında kesiliyor. Bu yüzden hedef yüksekten başlayıp
-   iner; ilk tutan hedef kazanır, yani ders sayısı her zaman önceliklidir. */
-/* Hedef ders sayısı sabitken iki plan arasında sıralama:
-   önce "olsa iyi" dersinin sayısı, sonra kredi. Ders sayısı bu fonksiyonun
-   dışında, hedefin kendisiyle zaten sabitlenmiş durumda; yani "olsa iyi"
-   hiçbir zaman ders sayısından feragat ettirmez. */
-const betterPlan = (pf, cr, best) => pf > best.pf || (pf === best.pf && cr > best.cr);
-
-function searchTarget(items, target, deadline, st, nGroups){
-  const mask = new Set();
-  /* "biri yeter" grupları: her gruptan tam olarak bir ders. gTake bu daldaki
-     sayaç, gLeft[g][i] ise i'den sonra o gruptan kaç aday kaldığı — grubu artık
-     dolduramayacak dallar daha yaprağa varmadan kesiliyor. */
-  const gTake = new Array(nGroups || 0).fill(0);
-  const gLeft = [];
-  for (let g = 0; g < gTake.length; g++){
-    const left = new Array(items.length + 1).fill(0);
-    for (let i = items.length - 1; i >= 0; i--) left[i] = left[i+1] + (items[i].grp === g ? 1 : 0);
-    gLeft.push(left);
-  }
-  let best = null, hitAt = 0;
-  const walk = (i, chosen, cr, pf) => {
-    if (st.stopped) return;
-    if (++st.nodes > PLAN_NODE_CAP){ st.stopped = true; return; }
-    if ((st.nodes & 4095) === 0){
-      const now = Date.now();
-      if (now > deadline || (best && now > hitAt + PLAN_POLISH_MS)){ st.stopped = true; return; }
-    }
-    if (chosen.length === target){
+/* Tam olarak `target` dersten oluşan en iyi çakışmasız program.
+   first=true ilk programda durur (yalnız "mümkün mü" sorusu). */
+function searchTarget(items, target, nGroups, st, endAt, first){
+  const hTot = items.map(it => maxHours(it.cand)).sort((a,b) => b - a)
+                    .slice(0, target).reduce((s,h) => s + h, 0);
+  const taken = new Array(nGroups).fill(false), chosen = [];
+  let best = null, nodes = 0, done = false, limit = endAt;
+  const walk = (rem, pf, cr, a,b,c,d) => {
+    if ((++nodes & 511) === 0 && Date.now() > limit){ st.capped = done = true; return; }
+    const need = target - chosen.length;
+    if (!need){
+      if (rem.some(r => r.it.must) || taken.includes(false)) return;
       if (cr < MINCR){ st.credMiss = true; return; }
-      for (let g = 0; g < gTake.length; g++) if (gTake[g] !== 1) return;   // grup kotası dolmadı
-      if (!best){ best = {n:target, cr, pf, codes:chosen.slice()}; hitAt = Date.now(); }
-      else if (betterPlan(pf, cr, best)) best = {n:target, cr, pf, codes:chosen.slice()};
+      const q = wkKey(a,b,c,d, wkHours(a,b,c,d));
+      if (best && (pf < best.pf || (pf === best.pf && (cr < best.cr || (cr === best.cr && q >= best.q))))) return;
+      if (!best) limit = Math.min(limit, Date.now() + PLAN_POLISH_MS);
+      best = {n:target, pf, cr, q, codes:chosen.slice()};
+      if (first) done = true;
       return;
     }
-    if (i === items.length) return;
-    if (chosen.length + (items.length - i) < target) return;   // hedefe ulaşılamaz
-    const it = items[i];
-    /* grubundan bir ders zaten alındıysa bu ders alınamaz: gruptan yalnız biri */
-    const gFree = it.grp < 0 || gTake[it.grp] === 0;
-    if (gFree && cr + it.cr <= MAXCR){
-      for (const opt of it.opts){
-        let bad = false;
-        for (const k of opt.mask) if (mask.has(k)){ bad = true; break; }
-        if (bad) continue;
-        for (const k of opt.mask) mask.add(k);
-        chosen.push(it.code);
-        if (it.grp >= 0) gTake[it.grp]++;
-        walk(i+1, chosen, cr + it.cr, pf + (it.pref ? 1 : 0));
-        if (it.grp >= 0) gTake[it.grp]--;
-        chosen.pop();
-        for (const k of opt.mask) mask.delete(k);
-        if (st.stopped) return;
+    /* Elde kalanları süz: grubu dolan, krediyi aşan ya da saati hiç uymayan gider */
+    let next = [], mustN = 0, freeN = 0, mustCr = 0;
+    const seen = new Set();
+    for (const r of rem){
+      const it = r.it;
+      if (it.grp >= 0 && taken[it.grp]) continue;
+      if (cr + it.cr > MAXCR){ st.credMiss = true; if (it.must) return; continue; }
+      const cand = [], lbs = [];
+      let lb = Infinity;
+      for (const m of r.cand){
+        if ((a & m.a) | (b & m.b) | (c & m.c) | (d & m.d)) continue;
+        const v = wkKey(a|m.a, b|m.b, c|m.c, d|m.d, hTot);
+        cand.push(m); lbs.push(v);
+        if (v < lb) lb = v;
       }
-    } else if (gFree) st.credMiss = true;
-    /* kesin dersler atlanamaz; grubun son adayı da atlanamaz */
-    const skippable = !it.must && (it.grp < 0 || gTake[it.grp] > 0 || gLeft[it.grp][i+1] > 0);
-    if (skippable) walk(i+1, chosen, cr, pf);
+      if (!cand.length){ if (it.must) return; continue; }
+      next.push({it, cand, lbs, lb});
+      if (it.must){ mustN++; mustCr += it.cr; } else if (it.grp >= 0) seen.add(it.grp); else freeN++;
+    }
+    const grpN = taken.reduce((n,t) => n + (t ? 0 : 1), 0);
+    if (seen.size < grpN) return;                       // bir grup artık dolamaz
+    if (mustN + grpN > need || mustN + grpN + freeN < need) return;
+    /* kalan yerler yalnız kesin derslere ve gruplara yetiyorsa gerisini ele */
+    if (mustN + grpN === need && freeN) next = next.filter(e => e.it.must || e.it.grp >= 0);
+    /* Bu daldan çıkabilecek en iyi sonuç: "olsa iyi" ve kredi için üst sınır,
+       kalite için alt sınır. Eldekini geçemiyorsa dalın devamına bakılmaz. */
+    const open = need - mustN, soft = next.filter(e => !e.it.must);
+    const crMax = Math.min(MAXCR, cr + mustCr +
+      soft.map(e => e.it.cr).sort((x,y) => y - x).slice(0, open).reduce((s,x) => s + x, 0));
+    if (crMax < MINCR){ st.credMiss = true; return; }
+    if (best){
+      const pfMax = pf + Math.min(open, soft.reduce((n,e) => n + e.it.pref, 0));
+      if (pfMax < best.pf) return;
+      if (pfMax === best.pf){
+        if (crMax < best.cr) return;
+        if (crMax === best.cr){
+          const lbs = next.map(e => e.lb).sort((x,y) => x - y);
+          if (lbs[need-1] >= best.q || next.some(e => e.it.must && e.lb >= best.q)) return;
+        }
+      }
+    }
+    const take = e => {
+      const rest = next.filter(x => x !== e);
+      chosen.push(e.it.code);
+      if (e.it.grp >= 0) taken[e.it.grp] = true;
+      for (const j of byBound(e.lbs)){
+        const m = e.cand[j];
+        walk(rest, pf + e.it.pref, cr + e.it.cr, a|m.a, b|m.b, c|m.c, d|m.d);
+        if (done) break;
+      }
+      if (e.it.grp >= 0) taken[e.it.grp] = false;
+      chosen.pop();
+    };
+    /* Önce mecburiler, en az seçeneği kalan başta: kesin dersler, sonra gruplar */
+    const tight = (x,y) => y.cand.length < x.cand.length ? y : x;
+    if (mustN) return take(next.filter(e => e.it.must).reduce(tight));
+    if (grpN){
+      const g = taken.indexOf(false);
+      for (const e of next.filter(e => e.it.grp === g).sort((x,y) => y.it.pref - x.it.pref || y.it.cr - x.it.cr || x.lb - y.lb)){
+        take(e);
+        if (done) return;
+      }
+      return;
+    }
+    if (freeN === need) return take(next.reduce(tight));    // hepsi lazım, atlama yok
+    const e = next.reduce((x,y) =>
+      (y.it.pref - x.it.pref || y.it.cr - x.it.cr || x.lb - y.lb) > 0 ? y : x);
+    take(e);
+    if (!done) walk(next.filter(x => x !== e), pf, cr, a,b,c,d);
   };
-  walk(0, [], 0, 0);
+  walk(items.map(it => ({it, cand:it.cand})), 0, 0, 0,0,0,0);
   return best;
 }
 
-/* Saat aralığına ve boş gün isteğine BİREBİR uyan seçenekler; geri düşüş yok.
-   Bunlarla bir plan kurulabiliyorsa tercih o plandan yana kullanılır. */
-function prefOpts(code){
-  const ok = baseOk(code);
-  return optsOf(code).filter(o => ok(o) && !optOffDay(o, PREFS.off) && optInWindow(o));
+/* Hoca ve kilit dışında kısıt yok; onlar da hiçbir section bırakmıyorsa
+   allowedOpts gibi bütün seçeneklere düşer. */
+function baseOpts(code){
+  const r = optsOf(code).filter(baseOk(code));
+  return r.length ? r : optsOf(code);
 }
-
-function planRun(optsOfCode, budgetMs){
-  const GS = liveGroups();
-  const gOf = {};
-  GS.forEach((g, n) => g.forEach(c => { gOf[c] = n; }));
-  const items = pool
-    .map(c => ({code:c, opts:optsOfCode(c), cr:credOf(c), must:isMust(c), pref:isPref(c),
-                grp: gOf[c] === undefined ? -1 : gOf[c]}))
-    .filter(it => it.opts.length)
-    /* Sıra: kesin → grup üyesi → olsa iyi → belki, her grupta az seçenekli önce.
-       Budama erken devreye girsin diye; ayrıca ilk bulunan plan çoğunlukla
-       "olsa iyi" dersleri zaten içerir, cilalama turu da onu iyileştirir. */
-    .sort((a,b) => (b.must?1:0)-(a.must?1:0) || (b.grp>=0?1:0)-(a.grp>=0?1:0)
-                || (b.pref?1:0)-(a.pref?1:0) || a.opts.length-b.opts.length);
-  const mustCount = items.filter(i => i.must).length;
-  /* kesin bir ders bu seçenek kümesiyle hiç yerleşemiyorsa bu tur baştan geçersiz */
-  if (mustCount < MUST.filter(c => allowedOpts(c).length).length)
-    return {best:null, capped:false, credMiss:false, mustCount, hiN:0};
-  /* bir grubun tek bir üyesi bile bu seçenek kümesiyle yerleşmiyorsa da öyle */
-  if (GS.some((g, n) => !items.some(it => it.grp === n)))
-    return {best:null, capped:false, credMiss:false, mustCount, hiN:0, grpFail:true};
-  const hiN = Math.min(effMax(), items.length);
-  /* Alt sınır bir dilek: hedeflenen en küçük sayı wantN, ama oraya
-     ulaşılamıyorsa arama daha aşağı devam eder. Eskiden burada duruyordu ve
-     "havuzda çakışmasız hiçbir ikili bile yok" gibi yanlış bir cevap
-     dönüyordu; oysa daha az dersle program kurulabiliyordu. */
-  /* Kesin dersler ve her grubun bir üyesi programa girmek zorunda: arama
-     bunların altındaki ders sayılarını hiç denemez, orada çözüm yok. */
-  const reqN = mustCount + GS.length;
-  const wantN = Math.max(1, Math.min(MINSEL, hiN), reqN);
-  const loN = Math.max(1, reqN);
-
-  /* Her hedefe kendi süre dilimi veriliyor. Üstteki hedefin "olmuyor" ispatı
-     pahalı olabiliyor; tüm bütçeyi orada harcayıp alttaki hedeflere hiç sıra
-     gelmemesi, kullanıcıya boş sonuç dönmek demekti. */
-  const deadline = Date.now() + budgetMs;
-  const st = {nodes:0, stopped:false, credMiss:false};
-  let best = null, higherCut = false;
-  for (let target = hiN; target >= loN; target--){
-    const now = Date.now();
-    if (now > deadline){ higherCut = true; break; }
-    st.stopped = false;
-    const r = searchTarget(items, target, Math.min(deadline, now + PLAN_TARGET_MS), st, GS.length);
-    if (r){ best = r; break; }                 // hedef tuttu, daha büyüğü zaten denendi
-    if (st.stopped) higherCut = true;          // bu hedef taranamadı, mümkün olabilirdi
+/* Verilen günler boşken seçenekler. hard: saat aralığı da ödünsüz; değilse
+   aralığa hiç sığmayan ders dışına taşabilir (allowedOpts ile aynı kural). */
+function planOpts(code, offDays, hard){
+  const all = baseOpts(code).filter(o => !optOffDay(o, offDays));
+  const win = all.filter(optInWindow);
+  return hard || win.length || !all.length ? win : all;
+}
+/* Tercihlerin denenme sırası: önce hepsi birebir, sonra boş günlerden en az
+   vazgeçilen. Günler tıklama sırasıyla önemli — offDayReport da böyle seçiyor,
+   yani ekranda boş kalan günler burada varsayılanlarla aynı. */
+function prefLevels(){
+  if (!prefsActive()) return [baseOpts];
+  const off = PREFS.off, out = [c => planOpts(c, off, true)];
+  for (let m = (1 << off.length) - 1; m >= 0; m--){
+    const days = off.filter((_,i) => m >> (off.length-1-i) & 1);
+    out.push(c => planOpts(c, days, false));
   }
-  return {best, capped:higherCut, credMiss:st.credMiss, mustCount, hiN, wantN,
-          belowMin: !!best && best.n < wantN};
+  return out;
 }
 
-/* Önce tercihlere birebir uyan bir plan aranır. Aynı ders sayısına ulaşabiliyorsa
-   o kazanır; ulaşamıyorsa ders sayısı tercihten önce gelir ve gevşek tur seçilir.
-   Tercih yoksa tek tur yeter. */
 function bestPlan(){
-  const prefsOn = PREFS.off.length > 0 || PREFS.early > 0 || PREFS.late < NSLOT-1;
-  if (!prefsOn) return planRun(allowedOpts, PLAN_BUDGET_MS);
-  const strict = planRun(prefOpts, Math.round(PLAN_BUDGET_MS * 0.45));
-  const loose  = planRun(allowedOpts, Math.round(PLAN_BUDGET_MS * 0.55));
-  if (strict.best && (!loose.best || strict.best.n >= loose.best.n)) return strict;
-  return loose;
+  const GS = liveGroups(), gOf = {};
+  GS.forEach((g,n) => g.forEach(c => { gOf[c] = n; }));
+  const known = pool.filter(c => optsOf(c).length);
+  const mustCount = known.filter(isMust).length;
+  /* Bir düzeyin ders listesi; kesin bir ders ya da bir grubun tamamı bu
+     düzeyde hiç yerleşemiyorsa düzey baştan geçersiz. */
+  const itemsOf = optsFn => {
+    const items = known.map(c => ({code:c, cand:bundlesOf(optsFn(c)), cr:credOf(c), must:isMust(c),
+      pref:isPref(c) ? 1 : 0, grp:gOf[c] === undefined ? -1 : gOf[c]})).filter(it => it.cand.length);
+    return items.filter(it => it.must).length === mustCount &&
+           GS.every((_,n) => items.some(it => it.grp === n)) ? items : null;
+  };
+  const free = itemsOf(baseOpts), st = {capped:false, credMiss:false};
+  if (!free) return {best:null, capped:false, credMiss:false, mustCount, hiN:0, grpFail:true};
+  /* bir gruptan yalnız bir ders girer: grubun üyeleri tek ders sayılır */
+  const hiN = Math.min(effMax(), free.filter(it => it.grp < 0).length + GS.length);
+  /* Alt sınır bir dilek: oraya ulaşılamıyorsa arama daha aşağı iner. Kesin
+     dersler ve her gruptan bir ders ise şart, onların altı hiç denenmez. */
+  const loN = Math.max(1, mustCount + GS.length);
+  const wantN = Math.max(Math.min(MINSEL, hiN), loN);
+  const levels = prefLevels().map(itemsOf).filter(Boolean);
+  const strictOnly = !prefsActive();
+  const end = Date.now() + PLAN_BUDGET_MS;
+  let best = null, capped = false, freeN = 0;
+  for (let target = hiN; target >= loN && !best; target--){
+    if (Date.now() > end){ capped = true; break; }
+    st.capped = false;
+    const slice = () => Math.min(end, Date.now() + PLAN_TARGET_MS);
+    /* Tercihler yokken bile bu kadar ders sığmıyorsa düzeyleri denemeye gerek yok */
+    if (!strictOnly){
+      if (searchTarget(free, target, GS.length, st, slice(), true)) freeN = freeN || target;
+      else if (!st.capped) continue;
+    }
+    const until = slice();
+    for (const items of levels){
+      best = searchTarget(items, target, GS.length, st, until, false);
+      if (best) break;
+    }
+    if (!best && st.capped) capped = true;     // bu hedef taranamadı, mümkün olabilirdi
+  }
+  return {best, capped, credMiss:st.credMiss, mustCount, hiN, wantN,
+          belowMin: !!best && best.n < wantN,
+          prefCost: best && freeN > best.n ? freeN : 0};
 }
 
 function autoSuggest(){
@@ -5035,7 +5058,7 @@ function autoSuggest(){
   altIndex = 0; render();
   const dropped = pool.filter(c => !selected.includes(c));
   return {n:r.best.n, cred:r.best.cr, capped:r.capped,
-          short: r.best.n < r.hiN, belowMin:r.belowMin, wantN:r.wantN, dropped,
+          short: r.best.n < r.hiN, belowMin:r.belowMin, wantN:r.wantN, prefCost:r.prefCost, dropped,
           added: selected.filter(c => !was.includes(c)),
           removed: was.filter(c => !selected.includes(c))};
 }
@@ -5063,7 +5086,8 @@ document.getElementById("btnAuto").onclick = e => {
       /* Neden bu program: kaç ders oldu, alt sınır tutmadıysa niye, hangi
          dersler dışarıda kaldı ve tiklerde ne değişti. Hepsi tek satırda. */
       const parts = [];
-      if (r.belowMin) parts.push(T().autoBelowMin(r.wantN, r.n));
+      if (r.prefCost) parts.push(T().autoPrefCost(r.n, r.prefCost));
+      else if (r.belowMin) parts.push(T().autoBelowMin(r.wantN, r.n));
       else if (r.short) parts.push(T().autoShort(effMax(), r.n));
       if ((r.short || r.belowMin) && r.dropped && r.dropped.length)
         parts.push(T().autoDropped(r.dropped.join(", ")));
@@ -5895,28 +5919,13 @@ function yPickYear(){
    Sert kısıt: dersin açıldığı dönem, kullanıcının sabitlemesi ve dönem
    başına ders sınırı. Yumuşak: ön koşul sırası, ders/kredi dengesi,
    dönem içinde çakışmasız yerleşebilme. */
-function yFit(lists, budget){
-  const order = lists.map((l,i) => i).sort((a,b) => lists[a].length - lists[b].length);
-  const mask = new Set(), chosen = new Array(lists.length);
-  let steps = 0, done = false;
-  const walk = j => {
-    if (done || ++steps > budget) return;
-    if (j === order.length){ done = true; return; }
-    const idx = order[j];
-    for (const opt of lists[idx]){
-      let ok = true;
-      for (const k of opt.mask) if (mask.has(k)){ ok = false; break; }
-      if (!ok) continue;
-      for (const k of opt.mask) mask.add(k);
-      chosen[idx] = opt;
-      walk(j+1);
-      if (done) return;
-      for (const k of opt.mask) mask.delete(k);
-    }
-  };
-  walk(0);
-  /* yerleşmiyorsa da bir program göster: çakışma ızgarada görünsün */
-  return done ? {picks:chosen, ok:true} : {picks: lists.map(l => l[0]), ok:false};
+/* Bir dönemin dersleri için en derli toplu program; çakışmasız yerleşmiyorsa
+   çakışan saati en az olan dizilim gösterilir, çakışma ızgarada görünsün. */
+function yFit(lists, endAt){
+  const B = lists.map(bundlesOf);
+  let r = bestSections(B, {endAt}), ok = r.top.length > 0;
+  if (!ok) r = bestSections(B, {clash:true, endAt:Math.max(endAt, Date.now() + 200)});
+  return {picks: r.top.length ? r.top[0].pick.map(b => b.opts[0]) : lists.map(l => l[0]), ok};
 }
 function yWhere(codes, asg){
   const at = {};
@@ -5970,18 +5979,31 @@ function ySolve(){
     cands.push({asg, cost: yCost(codes, asg)});
   }
   cands.sort((a,b) => a.cost - b.cost);
-  /* çakışma sınaması pahalı: sadece en ucuz adaylarda çalıştır */
+  /* Adaylar maliyet sırasında tek tek sınanıyor. Eskiden yalnız ilk 24'üne
+     bakılıyordu: hepsi aynı çakışan ikiliyi taşıyorsa çakışmasız dağılım varken
+     çakışan gösteriliyordu. Bir dönemin ders kümesi birçok adayda aynı, sonucu
+     saklanıyor. Eldeki 5 plan sıradaki adaydan ucuzsa daha iyisi çıkamaz. */
+  const PEN = 200, KEEP = 5, end = Date.now() + 1500;
+  const okMemo = new Map();
+  const fits = (i, list) => {
+    const key = i + "|" + list.join();
+    if (!okMemo.has(key)) okMemo.set(key, existsCF(list.map(c => yOpts(i,c)), 30000) === true);
+    return okMemo.get(key);
+  };
   const out = [];
-  for (const cd of cands.slice(0, 24)){
-    const fit = [0,1].map(i => {
-      const list = codes.filter((c,k) => cd.asg[k] === i && yOpts(i,c).length);
-      const r = list.length ? yFit(list.map(c => yOpts(i,c)), 30000) : {picks:[], ok:true};
-      return {codes:list, picks:r.picks, ok:r.ok};
-    });
-    const clash = fit.filter(f => !f.ok).length;
-    out.push({asg:cd.asg, codes, fit, clash, cost: cd.cost + clash*200});
+  for (const cd of cands){
+    if (out.length >= KEEP && (out[KEEP-1].cost <= cd.cost || Date.now() > end)) break;
+    const lists = [0,1].map(i => codes.filter((c,k) => cd.asg[k] === i && yOpts(i,c).length));
+    const clash = lists.filter((l,i) => l.length && !fits(i, l)).length;
+    out.push({asg:cd.asg, codes, lists, clash, cost: cd.cost + clash*PEN});
+    out.sort((a,b) => a.cost - b.cost);
+    if (out.length > KEEP) out.pop();
   }
-  out.sort((a,b) => a.cost - b.cost);
+  /* section'lar yalnız gösterilecek planlar için diziliyor */
+  for (const p of out) p.fit = p.lists.map((list,i) => {
+    const r = list.length ? yFit(list.map(c => yOpts(i,c)), Date.now() + 300) : {picks:[], ok:true};
+    return {codes:list, picks:r.picks, ok:r.ok};
+  });
   YPLANS = out.slice(0, 5);
   if (YSEL >= YPLANS.length) YSEL = 0;
 }
