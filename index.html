@@ -1561,7 +1561,7 @@ const STR = {
     yrCalc:"hesaplanıyor…",
     yrOffF:"Fall", yrOffS:"Spring", yrOffB:"ikisi de",
     poolLaw:"<b>Havuz</b> aday dersler, <b>mavi tik</b> şu an programda olanlar. Seviyeler otomatik kurulumda işe yarar: <b>kesin</b> dersler her programa girer, <b>olsa iyi</b> dersleri aynı sayıda ders veren programlar arasında öne geçer ama program küçülecekse düşebilir, <b>belki</b> dersleri yalnız yer kalırsa eklenir. Üstteki <b>ders sayısı</b> aralığında üst sınır serttir (ne elle ne otomatik aşılır), alt sınır dilektir: ulaşılamazsa en iyi program kurulur ve nedeni yazılır.",
-    autoTip:"Kesin dersleri olduğu gibi tutar, en çok dersi hedefler, eşitlikte olsa iyi derslerini kayırır ve her ders için en iyi section'ı seçer.",
+    autoTip:"Kesin dersleri olduğu gibi tutar, en çok dersi hedefler, eşitlikte önce olsa iyi, bölüm seçiliyse sonra zorunlu dersleri kayırır ve her ders için en iyi section'ı seçer.",
     inSched:(n,c)=>`Programda: ${n} ders · ${c} kredi`,
     mixMust:n=>`${n} kesin`, mixPref:n=>`${n} olsa iyi`, mixMaybe:n=>`${n} belki`,
     overload:n=>`${n} kredi · overload`,
@@ -1684,7 +1684,7 @@ const STR = {
     curOk:(m,t)=>`${m} · ${t} müfredatı yüklü — dersler kategorilere ayrıldı.`,
     curOkMulti:m=>`${m} müfredatları yüklü — dersler kategorilere ayrıldı.`,
     curBuilt:(m,t)=>`${m} müfredatı sayfaya gömülü ${t} sürümünden yüklendi.`,
-    curHint:"Bölümünü seçersen dersler zorunlu / core / area / free olarak etiketlenir.",
+    curHint:"Bölümünü seçersen dersler zorunlu / core / area / free olarak etiketlenir ve otomatik seçim eşitlikte zorunluları kayırır.",
     cats:{university:"Üniversite", required:"Zorunlu", core:"Core", area:"Area", free:"Free"},
     catsShort:{university:"Üniv.", required:"Zorunlu", core:"Core", area:"Area", free:"Free"},
     catAll:"Tüm kategoriler", quota:"Otomatik seçimde en az",
@@ -1713,7 +1713,7 @@ const STR = {
       {t:"4. Ders ve kredi aralığı",
        d:"Üst bardan kaç ders ve kaç kredi istediğini alt–üst sınır olarak veriyorsun. <b>Üst sınır sert</b>: elle tiklerken de, manuel modda da, otomatik kurulumda da aşılmaz; engellediğinde nedenini yazar ve tek tıkla sınırı büyütmeyi önerir. Kesin ders sayısı üst sınırı geçerse sınır kendiliğinden ona yükselir. <b>Alt sınır dilektir</b>: o kadar ders çakışmasız yerleşmiyorsa SUits boş dönmez, en iyi programı kurar ve en fazla kaç dersin yerleştiğini söyler."},
       {t:"5. En iyi kombinasyonu bul",
-       d:"Bu düğme hem dersleri hem section'ları birlikte seçer. Sıralama şu: kesinler hiç düşmez, sonra en çok ders, eşitlikte olsa iyi dersleri, sonra kredi, en son program kalitesi. Çakışma kaçınılmazsa SUits denenmiş çözüm düğmeleri sunar."},
+       d:"Bu düğme hem dersleri hem section'ları birlikte seçer. Sıralama şu: kesinler hiç düşmez, sonra en çok ders, eşitlikte olsa iyi dersleri, bölüm seçiliyse sonra zorunlu dersler, sonra kredi, en son program kalitesi. Çakışma kaçınılmazsa SUits denenmiş çözüm düğmeleri sunar."},
       {t:"6. Tercihlerini söyle",
        d:"Başlangıç–bitiş saati, boş gün, dersler arası boşluk, hoca veya belirli bir section. Bir tercih mümkün değilse SUits sessizce yutmaz: nedenini yazar ve hangi alternatifin mümkün olduğunu söyler."},
       {t:"7. Section'ı kilitle",
@@ -1803,7 +1803,7 @@ const STR = {
     yrCalc:"working…",
     yrOffF:"Fall", yrOffS:"Spring", yrOffB:"both",
     poolLaw:"The <b>pool</b> holds candidates, the <b>blue tick</b> marks what is in the schedule right now. Tiers matter to the solver: <b>must-take</b> courses are in every schedule, <b>preferred</b> ones win between schedules with the same number of courses but can still drop if keeping them would mean fewer courses, <b>maybe</b> ones are added only if there is room. In the <b>course count</b> range up top the ceiling is hard (neither you nor the solver can pass it) and the floor is a wish: if it cannot be reached, the best schedule is built and the reason is spelled out.",
-    autoTip:"Keeps every must-take course, aims for the most courses, favours the preferred ones on a tie, and picks the best section for each.",
+    autoTip:"Keeps every must-take course, aims for the most courses, on a tie favours the preferred ones and then, with a major picked, the required ones, and picks the best section for each.",
     inSched:(n,c)=>`In schedule: ${n} courses · ${c} credits`,
     mixMust:n=>`${n} must`, mixPref:n=>`${n} preferred`, mixMaybe:n=>`${n} maybe`,
     overload:n=>`${n} credits · overload`,
@@ -1926,7 +1926,7 @@ const STR = {
     curOk:(m,t)=>`${m} · ${t} curriculum loaded — courses are now categorised.`,
     curOkMulti:m=>`${m} curricula loaded — courses are now categorised.`,
     curBuilt:(m,t)=>`${m} curriculum loaded from the built-in ${t} copy.`,
-    curHint:"Pick your major and courses get tagged as required / core / area / free.",
+    curHint:"Pick your major: courses get tagged as required / core / area / free, and the solver favours required ones on a tie.",
     cats:{university:"University", required:"Required", core:"Core", area:"Area", free:"Free"},
     catsShort:{university:"Univ.", required:"Req.", core:"Core", area:"Area", free:"Free"},
     catAll:"All categories", quota:"Auto-pick at least",
@@ -1955,7 +1955,7 @@ const STR = {
       {t:"4. Course and credit range",
        d:"Set how many courses and credits you want as a low–high range in the top bar. The <b>ceiling is hard</b>: ticking by hand, manual mode and the solver all respect it, and when it blocks something it says so and offers to raise it in one click. If you mark more must-take courses than the ceiling, the ceiling follows them. The <b>floor is a wish</b>: if that many courses cannot fit, SUits does not come back empty, it builds the best schedule and tells you how many actually fit."},
       {t:"5. Find the best combination",
-       d:"This button picks the courses and their sections together. The order is: must-take courses never drop, then the most courses, then preferred ones on a tie, then credits, then schedule quality. If a clash is unavoidable, SUits offers tested one-click fixes."},
+       d:"This button picks the courses and their sections together. The order is: must-take courses never drop, then the most courses, then preferred ones on a tie, then required courses if you picked a major, then credits, then schedule quality. If a clash is unavoidable, SUits offers tested one-click fixes."},
       {t:"6. Set your preferences",
        d:"Earliest and latest hour, a free day, short gaps between classes, a specific instructor or section. If a preference is impossible, SUits says why instead of silently dropping it, and tells you what is possible instead."},
       {t:"7. Lock a section",
@@ -2927,6 +2927,29 @@ const catOf = code => {
      bilinmeyen etiket = kategorisiz say, yoksa rozet "undefined" yazıyor */
   return CAT_ORDER.includes(t) ? t : null;
 };
+/* Otomatik seçimde "zorunlu" sayılan dersler: Zorunlu ve Üniversite kategorisi.
+   İkisinin de içinde yalnız biri istenen setler var; hepsi sayılsaydı çözücü
+   gereksiz yere HUM yığardı. Setler SUrriculum'un gereksinim dosyalarından
+   (humRequired / humRule / oneOf) ve 2019'dan beri bütün giriş dönemlerinde aynı:
+   HUM çoğu bölümde bir tane, HUM_TWO bölümlerinde bir 200'lü + bir 300'lü. */
+const HUM_TWO = ["ECON","MAN","PSIR","PSY","VACD"];
+const ONE_OF = {
+  ECON: [["MATH 201","MATH 202","MATH 204","MATH 212"]],
+  ME:   [["CS 404","CS 412"]],
+  PSY:  [["PHIL 300","PHIL 301"]]
+};
+/* null = zorunlu değil, "" = zorunlu, başka metin = o setten yalnız biri sayılır.
+   Çift anadalda programlardan biri dersi set dışında istiyorsa ders hep sayılır. */
+function reqSetOf(code){
+  const need = CURMAP && CURMAP[code] && CURMAP[code].need;
+  if (!need) return null;
+  if (code.startsWith("HUM ")) return need.some(p => HUM_TWO.includes(p)) ? code.slice(0,5) : "HUM";
+  const sets = need.map(p => {
+    const i = (ONE_OF[p] || []).findIndex(g => g.includes(code));
+    return i < 0 ? "" : p + i;
+  });
+  return sets.includes("") ? "" : sets[0];
+}
 /* SU kredisi: önce ders verisinden (BannerWeb her ders için veriyor),
    yoksa yüklü müfredattan. İkisi de yoksa 0. */
 const credOf = code => {
@@ -3033,7 +3056,7 @@ async function loadProgram(prog, admit){
 /* Programların haritalarını tek haritada topla; her girdi hangi programdan
    geldiğini taşır, böylece rozette anadal dışı etiketler işaretlenebilir. */
 function mergeCur(progs, results){
-  const map = {};
+  const map = {}, need = {};                   // need: kod → dersi zorunlu tutan programlar
   progs.forEach(([prog, kind], i) => {
     const r = results[i];
     if (!r) return;
@@ -3042,11 +3065,13 @@ function mergeCur(progs, results){
       const t = typeof v === "string" ? v : v.t;
       const c = typeof v === "string" ? 0 : (v.c || 0);
       const old = map[code];
+      if (t === "required" || t === "university") (need[code] = need[code] || []).push(prog);
       if (!old){ map[code] = {t, c, p:prog, k:kind}; continue; }
       if ((CAT_RANK[t] ?? 9) < (CAT_RANK[old.t] ?? 9)) map[code] = {t, c: c || old.c, p:prog, k:kind};
       else if (!old.c && c) old.c = c;           // kredi hangi programdan gelirse gelsin
     }
   });
+  for (const code in need) map[code].need = need[code];
   return map;
 }
 /* Programlar ayrı ayrı indiriliyor; arka arkaya seçim yapılırsa eski isteğin
@@ -4864,7 +4889,8 @@ function renderPlans(){
    aramada birlikte seçiliyor; arama yalnızca çakışmasız dizilim üretiyor.
    Hedef ders sayısı yüksekten başlayıp iner, tutan ilk hedef kazanır: ders
    sayısı her zaman öncelikli. Hedefin içinde sıralama "olsa iyi" sayısı →
-   kredi → program kalitesi (gün, boşluk, süre).
+   zorunlu ders sayısı (bölüm seçiliyse) → kredi → program kalitesi (gün,
+   boşluk, süre).
 
    Sonuç yalnız havuza ve ayarlara bağlı, o an tikli olan derslere değil:
    düğmeye ikinci kez basmak programı değiştirmez. */
@@ -4878,17 +4904,22 @@ function searchTarget(items, target, nGroups, st, endAt, first){
   const hTot = items.map(it => maxHours(it.cand)).sort((a,b) => b - a)
                     .slice(0, target).reduce((s,h) => s + h, 0);
   const taken = new Array(nGroups).fill(false), chosen = [];
+  const met = new Set();                    // bu dalda karşılanan "biri yeter" setleri
+  const reqGain = it => it.req === null || met.has(it.req) ? 0 : 1;
   let best = null, nodes = 0, done = false, limit = endAt;
-  const walk = (rem, pf, cr, a,b,c,d) => {
+  /* eldekine göre: + daha iyi, - daha kötü, 0 eşit (kalite karar verir) */
+  const versus = (pf, rq, cr) => pf - best.pf || rq - best.rq || cr - best.cr;
+  const walk = (rem, pf, rq, cr, a,b,c,d) => {
     if ((++nodes & 511) === 0 && Date.now() > limit){ st.capped = done = true; return; }
     const need = target - chosen.length;
     if (!need){
       if (rem.some(r => r.it.must) || taken.includes(false)) return;
       if (cr < MINCR){ st.credMiss = true; return; }
       const q = wkKey(a,b,c,d, wkHours(a,b,c,d));
-      if (best && (pf < best.pf || (pf === best.pf && (cr < best.cr || (cr === best.cr && q >= best.q))))) return;
+      const v = best ? versus(pf, rq, cr) : 1;
+      if (v < 0 || (v === 0 && q >= best.q)) return;
       if (!best) limit = Math.min(limit, Date.now() + PLAN_POLISH_MS);
-      best = {n:target, pf, cr, q, codes:chosen.slice()};
+      best = {n:target, pf, rq, cr, q, codes:chosen.slice()};
       if (first) done = true;
       return;
     }
@@ -4916,53 +4947,55 @@ function searchTarget(items, target, nGroups, st, endAt, first){
     if (mustN + grpN > need || mustN + grpN + freeN < need) return;
     /* kalan yerler yalnız kesin derslere ve gruplara yetiyorsa gerisini ele */
     if (mustN + grpN === need && freeN) next = next.filter(e => e.it.must || e.it.grp >= 0);
-    /* Bu daldan çıkabilecek en iyi sonuç: "olsa iyi" ve kredi için üst sınır,
-       kalite için alt sınır. Eldekini geçemiyorsa dalın devamına bakılmaz. */
+    /* Bu daldan çıkabilecek en iyi sonuç: "olsa iyi", zorunlu ve kredi için üst
+       sınır, kalite için alt sınır. Eldekini geçemiyorsa dalın devamına bakılmaz. */
     const open = need - mustN, soft = next.filter(e => !e.it.must);
     const crMax = Math.min(MAXCR, cr + mustCr +
       soft.map(e => e.it.cr).sort((x,y) => y - x).slice(0, open).reduce((s,x) => s + x, 0));
     if (crMax < MINCR){ st.credMiss = true; return; }
     if (best){
       const pfMax = pf + Math.min(open, soft.reduce((n,e) => n + e.it.pref, 0));
-      if (pfMax < best.pf) return;
-      if (pfMax === best.pf){
-        if (crMax < best.cr) return;
-        if (crMax === best.cr){
-          const lbs = next.map(e => e.lb).sort((x,y) => x - y);
-          if (lbs[need-1] >= best.q || next.some(e => e.it.must && e.lb >= best.q)) return;
-        }
+      const gains = next.filter(e => reqGain(e.it)).map(e => e.it.req || e.it.code);
+      const v = versus(pfMax, rq + Math.min(need, new Set(gains).size), crMax);
+      if (v < 0) return;
+      if (v === 0){
+        const lbs = next.map(e => e.lb).sort((x,y) => x - y);
+        if (lbs[need-1] >= best.q || next.some(e => e.it.must && e.lb >= best.q)) return;
       }
     }
     const take = e => {
-      const rest = next.filter(x => x !== e);
+      const rest = next.filter(x => x !== e), gain = reqGain(e.it);
       chosen.push(e.it.code);
+      if (gain && e.it.req) met.add(e.it.req);
       if (e.it.grp >= 0) taken[e.it.grp] = true;
       for (const j of byBound(e.lbs)){
         const m = e.cand[j];
-        walk(rest, pf + e.it.pref, cr + e.it.cr, a|m.a, b|m.b, c|m.c, d|m.d);
+        walk(rest, pf + e.it.pref, rq + gain, cr + e.it.cr, a|m.a, b|m.b, c|m.c, d|m.d);
         if (done) break;
       }
       if (e.it.grp >= 0) taken[e.it.grp] = false;
+      if (gain && e.it.req) met.delete(e.it.req);
       chosen.pop();
     };
     /* Önce mecburiler, en az seçeneği kalan başta: kesin dersler, sonra gruplar */
     const tight = (x,y) => y.cand.length < x.cand.length ? y : x;
+    const rank = (x,y) => y.it.pref - x.it.pref || reqGain(y.it) - reqGain(x.it) ||
+                          y.it.cr - x.it.cr || x.lb - y.lb;
     if (mustN) return take(next.filter(e => e.it.must).reduce(tight));
     if (grpN){
       const g = taken.indexOf(false);
-      for (const e of next.filter(e => e.it.grp === g).sort((x,y) => y.it.pref - x.it.pref || y.it.cr - x.it.cr || x.lb - y.lb)){
+      for (const e of next.filter(e => e.it.grp === g).sort(rank)){
         take(e);
         if (done) return;
       }
       return;
     }
     if (freeN === need) return take(next.reduce(tight));    // hepsi lazım, atlama yok
-    const e = next.reduce((x,y) =>
-      (y.it.pref - x.it.pref || y.it.cr - x.it.cr || x.lb - y.lb) > 0 ? y : x);
+    const e = next.reduce((x,y) => rank(x,y) > 0 ? y : x);
     take(e);
-    if (!done) walk(next.filter(x => x !== e), pf, cr, a,b,c,d);
+    if (!done) walk(next.filter(x => x !== e), pf, rq, cr, a,b,c,d);
   };
-  walk(items.map(it => ({it, cand:it.cand})), 0, 0, 0,0,0,0);
+  walk(items.map(it => ({it, cand:it.cand})), 0, 0, 0, 0,0,0,0);
   return best;
 }
 
@@ -5001,7 +5034,7 @@ function bestPlan(){
      düzeyde hiç yerleşemiyorsa düzey baştan geçersiz. */
   const itemsOf = optsFn => {
     const items = known.map(c => ({code:c, cand:bundlesOf(optsFn(c)), cr:credOf(c), must:isMust(c),
-      pref:isPref(c) ? 1 : 0, grp:gOf[c] === undefined ? -1 : gOf[c]})).filter(it => it.cand.length);
+      pref:isPref(c) ? 1 : 0, req:reqSetOf(c), grp:gOf[c] === undefined ? -1 : gOf[c]})).filter(it => it.cand.length);
     return items.filter(it => it.must).length === mustCount &&
            GS.every((_,n) => items.some(it => it.grp === n)) ? items : null;
   };

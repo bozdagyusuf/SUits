@@ -80,13 +80,22 @@ Tek dosyalık statik site — sunucu, veritabanı, build adımı yok.
   girdiğini yazar, sonuç satırında da programın kaç kesin + kaç olsa iyi + kaç belki
   dersinden oluştuğu görünür
 - **Sıralama kuralı** — otomatik seçim şu sırayla karar verir: (1) kesin derslerin
-  hepsi, (2) en çok ders, (3) eşit ders sayısında en çok "olsa iyi" dersi, (4) en
-  yüksek kredi, (5) program kalitesi (boş gün, ders arası boşluk, kampüste geçen
-  süre). Beşinci madde ders seçimine de uygulanır: ders sayısı ve kredisi eşit
-  kümelerden en derli toplu programı veren alınır, ilk bulunan değil. Yani "olsa iyi"
-  hiçbir zaman ders sayısından feragat ettirmez; bunu isteyen dersi kesin işaretler.
-  Gerçek veriyle doğrulanmış örnek: ACC 301 hem ARA 510 hem BIO 635 ile çakışıyor. "Olsa iyi" iken program 4 derste kalır ve ACC 301 girmez;
+  hepsi, (2) en çok ders, (3) eşit ders sayısında en çok "olsa iyi" dersi, (4) bölüm
+  seçiliyse en çok zorunlu ders, (5) en yüksek kredi, (6) program kalitesi (boş gün,
+  ders arası boşluk, kampüste geçen süre). Altıncı madde ders seçimine de uygulanır:
+  öncekilerde eşit kalan kümelerden en derli toplu programı veren alınır, ilk bulunan
+  değil. Yani "olsa iyi" hiçbir zaman ders sayısından feragat ettirmez; bunu isteyen
+  dersi kesin işaretler. Gerçek veriyle doğrulanmış örnek: ACC 301 hem ARA 510 hem
+  BIO 635 ile çakışıyor. "Olsa iyi" iken program 4 derste kalır ve ACC 301 girmez;
   "kesin" iken ACC 301 girer ve program 3 derse iner
+- **Zorunlu ders önceliği** — bölüm seçiliyken `Zorunlu` ve `Üniversite` etiketli
+  dersler eşit ders sayısında core / area / free derslerin önüne geçer. Birbirinin
+  yerine geçen dersler bir kez sayılır, yoksa program gereksiz yere HUM ile dolardı:
+  HUM çoğu bölümde bir tane, ECON / MAN / PSIR / PSY / VACD'de bir 200'lü ve bir
+  300'lü; ECON'da MATH 201 / 202 / 204 / 212'den biri, ME'de CS 404 / 412'den biri,
+  PSY'de PHIL 300 / 301'den biri. Çift anadalda iki programın zorunluları da sayılır.
+  Bölüm seçili değilse bu madde devre dışıdır. Daha önce aldığın dersleri SUits
+  bilmez; onları havuza ekleme
 - **Çakışmanın çözüm yolları** — çakışmasız bir program kurulamıyorsa SUits yalnız
   "bir kısıtı gevşet" demiyor: olası tek hamleleri (bir dersi belki yapmak, bir
   hoca kısıtını kaldırmak, bir section kilidini açmak, saat/boş gün tercihlerini
